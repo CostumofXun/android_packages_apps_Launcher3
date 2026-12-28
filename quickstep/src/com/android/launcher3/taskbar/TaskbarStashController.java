@@ -120,6 +120,8 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
     // Used on CD to not stash when in launcher. FLAG_IN_APP is always set on CD.
     public static final int FLAG_IN_SECONDARY_LAUNCHER_ON_CD = 1 << 18;
     public static final int FLAG_STASHED_IN_OVERVIEW_FOR_TRANSLUCENT_APP = 1 << 19;
+    // Desktop Mode Intellihide: a visible desk task overlaps the bottom taskbar strip.
+    public static final int FLAG_TASKBAR_OVERLAPPED = 1 << 20;
 
     // If any of these flags are enabled, isInApp should return true.
     private static final int FLAGS_IN_APP = FLAG_IN_APP | FLAG_IN_SETUP;
@@ -282,7 +284,7 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
     private final AccessibilityManager mAccessibilityManager;
 
     /** Whether we are currently visually stashed (might change based on launcher state). */
-    private boolean mIsStashed = false;
+    private volatile boolean mIsStashed = false;
     private long mState;
 
     private @Nullable AnimatorSet mAnimator;
@@ -762,6 +764,39 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
                 .get(mActivity).isInDesktopMode(mActivity.getDisplayId())
                 || mTaskbarUiState.getShowDesktopTaskbarForFreeformDisplay();
         return !isTaskbarPinningOnInDesktopMode && isTaskbarShowingDesktopTasks;
+    }
+
+    /**
+     * Returns whether Desktop Mode Intellihide is active (gesture nav on primary display while a
+     * desk is active). Never hides 3-button nav or alters home screen double-tap-to-sleep.
+     */
+    private boolean isDesktopIntellihideActive() {
+        return mActivity.isPrimaryDisplay()
+                && !mActivity.isThreeButtonNav()
+                && mActivity.isInDesktopMode();
+    }
+
+    /**
+     * Responds to read-only bottom-strip overlap telemetry from WMShell.
+     * Respects explicit user taskbar pinning ({@link LauncherPrefs#TASKBAR_PINNING_IN_DESKTOP_MODE})
+     * and 3-button navigation.
+     */
+    public void onDesktopTaskbarOverlapChanged(boolean overlapped) {
+        if (!isDesktopIntellihideActive()
+                || LauncherPrefs.TASKBAR_PINNING_IN_DESKTOP_MODE.get(mActivity)) {
+            if (updateStateForFlag(FLAG_TASKBAR_OVERLAPPED, false)) {
+                applyState();
+            }
+            return;
+        }
+        boolean changed = updateStateForFlag(FLAG_TASKBAR_OVERLAPPED, overlapped);
+        changed |= updateStateForFlag(FLAG_STASHED_IN_APP_AUTO, overlapped);
+        if (!overlapped) {
+            cancelTimeoutIfExists();
+        }
+        if (changed) {
+            applyState();
+        }
     }
 
     /**
@@ -1626,6 +1661,10 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
      */
     private void tryStartTaskbarTimeout() {
         if (!shouldAllowTaskbarToAutoStash() || mIsStashed || mEnableBlockingTimeoutDuringTests) {
+            return;
+        }
+        if (isDesktopIntellihideActive() && !hasAnyFlag(FLAG_TASKBAR_OVERLAPPED)) {
+            // Keep taskbar visible in Desktop Mode while the bottom strip is clear.
             return;
         }
 

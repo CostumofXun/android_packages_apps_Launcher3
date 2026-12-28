@@ -38,6 +38,8 @@ class TaskbarApiProxy(private val taskbarActivityContext: TaskbarActivityContext
     fun shouldAllowTaskbarToAutoStash(): Boolean =
         taskbarActivityContext.shouldAllowTaskbarToAutoStash()
 
+    @AnyThread fun isStashed(): Boolean = taskbarActivityContext.isTaskbarStashed
+
     /** Called only once during a gesture. Safe to post Runnable to taskbar's ui thread. */
     @AnyThread
     fun playTaskbarBackgroundAlphaAnimation() {

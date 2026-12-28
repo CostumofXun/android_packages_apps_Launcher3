@@ -215,6 +215,13 @@ constructor(
         }
     }
 
+    private fun notifyTaskbarOverlapChanged(displayId: Int, overlapped: Boolean) {
+        Preconditions.assertTaskbarUiThread()
+        for (listener in desktopVisibilityListeners) {
+            listener.onTaskbarOverlapChanged(displayId, overlapped)
+        }
+    }
+
     private fun notifyOnDeskAdded(displayId: Int, deskId: Int) {
         if (DEBUG) {
             Log.d(TAG, "notifyOnDeskAdded: displayId=$displayId, deskId=$deskId")
@@ -434,6 +441,12 @@ constructor(
             }
         }
 
+        override fun onTaskbarOverlapChanged(displayId: Int, overlapped: Boolean) {
+            getTaskbarUiThread().execute {
+                controller.notifyTaskbarOverlapChanged(displayId, overlapped)
+            }
+        }
+
         override fun onEnterDesktopModeTransitionStarted(transitionDuration: Int) {}
 
         override fun onExitDesktopModeTransitionStarted(
@@ -521,6 +534,12 @@ constructor(
             doesAnyTaskRequireTaskbarRounding: Boolean,
             displayId: Int,
         ) {}
+
+        /**
+         * Called when a visible task in the active desk overlaps (or clears) the bottom taskbar
+         * strip on [displayId].
+         */
+        fun onTaskbarOverlapChanged(displayId: Int, overlapped: Boolean) {}
     }
 
     companion object {

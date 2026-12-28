@@ -110,11 +110,8 @@ public class TaskbarUnstashInputConsumer extends DelegateInputConsumer {
         mUnstashArea = getUnstashAreaSizePx();
         mActionCornerPadding = getActionCornerPaddingPx();
 
-        boolean pinnedTaskbarWithAutoStashing =
-                mTaskbarApiProxy.shouldAllowTaskbarToAutoStash() && !mIsTransientTaskbar;
-
         DeviceProfile deviceProfile = mTaskbarUiState.getDeviceProfile();
-        mTaskbarNavThreshold = pinnedTaskbarWithAutoStashing ? 0 : getTaskbarNavThreshold();
+        mTaskbarNavThreshold = getTaskbarNavThreshold();
 
         mTaskbarNavThresholdY =
                 deviceProfile.getDeviceProperties().getHeightPx() - mTaskbarNavThreshold;
@@ -188,11 +185,16 @@ public class TaskbarUnstashInputConsumer extends DelegateInputConsumer {
                             boolean passedTaskbarNavThreshold = dY < 0
                                     && Math.abs(dY) >= mTaskbarNavThreshold;
 
-                            // we only care about nav thresholds when we are transient taskbar
+                            // Consume short upward unstash swipe when taskbar is stashed so it
+                            // reveals taskbar cleanly without leaking into Recents/Overview.
                             if (!mHasPassedTaskbarNavThreshold && passedTaskbarNavThreshold
                                     && !mGestureState.isInExtendedSlopRegion()) {
                                 mHasPassedTaskbarNavThreshold = true;
+                                boolean wasStashed = mTaskbarApiProxy.isStashed();
                                 mTaskbarApiProxy.onSwipeToUnstashTaskbar(true);
+                                if (wasStashed) {
+                                    setActive(ev);
+                                }
                             }
                             if (dY < 0) {
                                 dY = -OverScroll.dampedScroll(-dY, mTaskbarNavThresholdY);
@@ -213,9 +215,12 @@ public class TaskbarUnstashInputConsumer extends DelegateInputConsumer {
                         break;
                 }
             }
-            if (!isStashedTaskbarHovered) {
+            if (!isStashedTaskbarHovered && mState != STATE_ACTIVE) {
                 mDelegate.onMotionEvent(ev);
             }
+        } else if (ev.getAction() == MotionEvent.ACTION_UP
+                || ev.getAction() == MotionEvent.ACTION_CANCEL) {
+            cleanupAfterMotionEvent();
         }
     }
 

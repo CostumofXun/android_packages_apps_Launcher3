@@ -72,6 +72,12 @@ class TaskbarDesktopModeController(
         taskbarControllers.taskbarCornerRoundness.animateToValue(cornerRadius).start()
     }
 
+    override fun onTaskbarOverlapChanged(displayId: Int, overlapped: Boolean) {
+        if (displayId != taskbarActivityContext.displayId) return
+        if (taskbarControllers.taskbarActivityContext.isDestroyed) return
+        taskbarControllers.taskbarStashController.onDesktopTaskbarOverlapChanged(overlapped)
+    }
+
     fun shouldShowDesktopTasksInTaskbar(): Boolean {
         return shouldShowDesktopTasksInTaskbar(taskbarActivityContext.displayId)
     }
