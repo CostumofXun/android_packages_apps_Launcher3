@@ -796,7 +796,13 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
     public void onDesktopTaskbarOverlapChanged(boolean overlapped) {
         if (!isDesktopIntellihideActive()
                 || LauncherPrefs.TASKBAR_PINNING_IN_DESKTOP_MODE.get(mActivity)) {
-            if (updateStateForFlag(FLAG_TASKBAR_OVERLAPPED, false)) {
+            boolean changed = updateStateForFlag(FLAG_TASKBAR_OVERLAPPED, false);
+            if (LauncherPrefs.TASKBAR_PINNING_IN_DESKTOP_MODE.get(mActivity)
+                    && hasAnyFlag(FLAG_STASHED_IN_APP_AUTO)) {
+                cancelTimeoutIfExists();
+                changed |= updateStateForFlag(FLAG_STASHED_IN_APP_AUTO, false);
+            }
+            if (changed) {
                 applyState();
             }
             return;

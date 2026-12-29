@@ -40,6 +40,7 @@ import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_N
 import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_SCREEN_PINNING;
 
 import android.app.contextualsearch.ContextualSearchConfig;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Rect;
 import android.os.Bundle;
@@ -245,7 +246,7 @@ public class TaskbarNavButtonController implements TaskbarControllers.LoggableTa
                 logEvent(LAUNCHER_TASKBAR_BACK_BUTTON_LONGPRESS);
                 if (backRecentsLongpress(buttonType)) {
                     playHapticAndSound = true;
-                } else {
+                } else if (!mSuppressNextBackUp) {
                     mSystemUiProxy.onLongPressKeyEvent(KeyEvent.KEYCODE_BACK, mDisplayId);
                 }
                 break;
@@ -375,6 +376,9 @@ public class TaskbarNavButtonController implements TaskbarControllers.LoggableTa
     public void onDestroy() {
         mStatsLogManager = null;
         mControllers = null;
+        mSuppressNextBackUp = false;
+        mLastSentBackAction = ACTION_UP;
+        mLastBackConfirmTimeMs = 0L;
     }
 
     private void logEvent(StatsLogManager.LauncherEvent event) {
@@ -427,12 +431,12 @@ public class TaskbarNavButtonController implements TaskbarControllers.LoggableTa
         if (mControllers == null) {
             return;
         }
+        final Context toastCtx = mControllers.taskbarActivityContext;
         final String lang = Locale.getDefault().getLanguage();
         final String msg = ("in".equals(lang) || "id".equals(lang))
                 ? "Tekan kembali lagi dalam 2 detik untuk kembali"
                 : "Press back again within 2s to go back";
-        mHandler.post(() -> Toast.makeText(
-                mControllers.taskbarActivityContext, msg, Toast.LENGTH_SHORT).show());
+        mHandler.post(() -> Toast.makeText(toastCtx, msg, Toast.LENGTH_SHORT).show());
     }
 
     private void executeBack(@Nullable KeyEvent keyEvent) {
