@@ -22,6 +22,7 @@ import android.app.WindowConfiguration.WINDOWING_MODE_FREEFORM
 import android.graphics.PointF
 import android.graphics.Rect
 import android.os.UserHandle
+import android.provider.Settings
 import android.util.FloatProperty
 import android.util.Log
 import android.util.Property
@@ -289,9 +290,14 @@ constructor(
     fun canRemoveTaskView(taskView: TaskView) =
         !isInDesktopFirstMode() || taskView !is DesktopTaskView || getDesktopTaskViewCount() > 1
 
+    /** Returns true when user explicitly enabled persistent Desktop Mode. */
+    private fun isDesktopModePinned(): Boolean =
+        Settings.Secure.getInt(recentsView.context.contentResolver, "desktop_mode_enabled", 0) == 1
+
     /**
      * Returns the [TaskView] that should be the current page during task binding, in the following
      * priorities:
+     * 0. Exploded DesktopTaskView when persistent Desktop Mode is enabled (Linux-style Overview)
      * 1. Running task
      * 2. Last desktop task if it's desktop-first mode.
      * 3. First non-desktop task
@@ -299,10 +305,16 @@ constructor(
      * 5. null otherwise
      */
     fun getExpectedCurrentTask(runningTaskView: TaskView?): TaskView? =
-        runningTaskView
-            ?: (if (isInDesktopFirstMode()) getLastDesktopTaskView() else null)
-            ?: getFirstNonDesktopTaskView()
-            ?: getLastDesktopTaskView()
+        if (isDesktopModePinned()) {
+            getLastDesktopTaskView()
+                ?: runningTaskView
+                ?: getFirstNonDesktopTaskView()
+        } else {
+            runningTaskView
+                ?: (if (isInDesktopFirstMode()) getLastDesktopTaskView() else null)
+                ?: getFirstNonDesktopTaskView()
+                ?: getLastDesktopTaskView()
+        }
 
     fun handleTabKeyEvent(event: KeyEvent, superCall: (KeyEvent) -> Boolean): Boolean {
         val isShiftPressed = event.isShiftPressed
