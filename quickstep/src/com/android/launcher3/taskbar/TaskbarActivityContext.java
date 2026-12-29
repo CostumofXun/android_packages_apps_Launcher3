@@ -285,6 +285,12 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
      */
     private boolean mIsTaskbarSizeFrozenForAnimatingBubble;
 
+    // Why the persistent taskbar window forcibly shows the navigation bar: each owner sets and
+    // clears only its own bit, so one closing does not hide the bar another still needs.
+    private static final int FORCIBLY_SHOWN_FOR_BUBBLES = 1;
+    private static final int FORCIBLY_SHOWN_FOR_ALL_APPS = 1 << 1;
+    private int mForciblyShownReasons = 0;
+
     private NavigationMode mNavMode;
     private boolean mImeDrawsImeNavBar;
 
@@ -1769,7 +1775,34 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
         if (isTransientTaskbar()) {
             return;
         }
+        setForciblyShownReason(FORCIBLY_SHOWN_FOR_BUBBLES, shouldForceShow);
+    }
+
+    /**
+     * Shows the persistent taskbar while the Start menu (the taskbar's All Apps) is open, also
+     * over a window in full screen that hides the bars (#606). Types shown this way leave the
+     * app's layout alone, and the bar hides again when the menu closes. The status bar keeps its
+     * state. Clearing always goes through, in case the mode changed while the menu was open.
+     */
+    public void applyForciblyShownFlagWhileAllAppsOpen(boolean shouldForceShow) {
+        if (shouldForceShow && (isTransientTaskbar() || isPhoneMode())) {
+            return;
+        }
+        setForciblyShownReason(FORCIBLY_SHOWN_FOR_ALL_APPS, shouldForceShow);
+    }
+
+    private void setForciblyShownReason(int reason, boolean shouldForceShow) {
+        final int oldReasons = mForciblyShownReasons;
         if (shouldForceShow) {
+            mForciblyShownReasons |= reason;
+        } else {
+            mForciblyShownReasons &= ~reason;
+        }
+        // Guard against clearing transient taskbar's forciblyShownTypes when no reason was set.
+        if (mForciblyShownReasons == oldReasons) {
+            return;
+        }
+        if (mForciblyShownReasons != 0) {
             mWindowLayoutParams.forciblyShownTypes |= WindowInsets.Type.navigationBars();
         } else {
             mWindowLayoutParams.forciblyShownTypes &= ~WindowInsets.Type.navigationBars();
