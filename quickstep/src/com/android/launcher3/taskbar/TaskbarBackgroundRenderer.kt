@@ -162,13 +162,16 @@ class TaskbarBackgroundRenderer(private val context: TaskbarActivityContext) {
     }
 
     private fun drawPersistentBackground(canvas: Canvas) {
+        if (paint.alpha == 0) return
         if (isAnimatingPinning || isAnimatingPersistentTaskbar) {
             val persistentTaskbarHeight = maxPersistentTaskbarHeight * backgroundProgress
+            if (persistentTaskbarHeight <= 0.5f) return
             canvas.translate(0f, canvas.height - persistentTaskbarHeight)
             // Draw the background behind taskbar content.
             canvas.drawRect(0f, 0f, canvas.width.toFloat(), persistentTaskbarHeight, paint)
         } else {
             val persistentTaskbarHeight = min(maxPersistentTaskbarHeight, backgroundHeight)
+            if (persistentTaskbarHeight <= 0.5f) return
             canvas.translate(0f, canvas.height - persistentTaskbarHeight)
             // Draw the background behind taskbar content.
             canvas.drawRect(0f, 0f, canvas.width.toFloat(), persistentTaskbarHeight, paint)
@@ -183,6 +186,7 @@ class TaskbarBackgroundRenderer(private val context: TaskbarActivityContext) {
     }
 
     private fun drawTransientBackground(canvas: Canvas) {
+        if (paint.alpha == 0) return
         val res = context.resources
         val transientTaskbarHeight = maxTransientTaskbarHeight * (1f - backgroundProgress)
         val isAnimating = isAnimatingPinning || isAnimatingTransientTaskbar

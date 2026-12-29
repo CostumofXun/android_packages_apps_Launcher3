@@ -173,6 +173,8 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
      * The scale TaskbarView animates to when being stashed.
      */
     protected static final float STASHED_TASKBAR_SCALE = 0.5f;
+    private static final long MANUAL_UNSTASH_GRACE_MS = 900L;
+    private long mLastManualUnstashTimeMs = 0L;
 
     /**
      * How long the hint animation plays, starting on motion down.
@@ -776,6 +778,16 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
                 && mActivity.isInDesktopMode();
     }
 
+    public void markManualUnstash() {
+        mLastManualUnstashTimeMs = SystemClock.uptimeMillis();
+    }
+
+    /** Returns true for 900ms after a manual swipe-up reveal so game touches don't re-stash. */
+    public boolean isWithinManualUnstashGrace() {
+        return mLastManualUnstashTimeMs > 0L
+                && (SystemClock.uptimeMillis() - mLastManualUnstashTimeMs) < MANUAL_UNSTASH_GRACE_MS;
+    }
+
     /**
      * Responds to read-only bottom-strip overlap telemetry from WMShell.
      * Respects explicit user taskbar pinning ({@link LauncherPrefs#TASKBAR_PINNING_IN_DESKTOP_MODE})
@@ -1083,8 +1095,9 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
 
             firstHalfAnimatorSet.playTogether(
                     mIconAlphaForStash.animateToValue(0),
-                    mIconScaleForStash.animateToValue(mActivity.isPhoneMode() ?
-                            0 : STASHED_TASKBAR_SCALE)
+                    mIconScaleForStash.animateToValue(mActivity.isPhoneMode()
+                            ? 0
+                            : (isDesktopIntellihideActive() ? 1f : STASHED_TASKBAR_SCALE))
             );
 
             float newStashedTaskbarStashedHandleAlpha = 1;

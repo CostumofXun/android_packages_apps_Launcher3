@@ -82,6 +82,7 @@ import android.util.Log;
 import android.util.Pair;
 import android.view.DisplayCutout;
 import android.view.Gravity;
+import android.view.InsetsFrameProvider;
 import android.view.Surface;
 import android.view.View;
 import android.view.WindowInsets;
@@ -269,6 +270,7 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
     private DeviceProfile mDeviceProfile;
     private WindowManager.LayoutParams mWindowLayoutParams;
     private WindowManager.LayoutParams mLastUpdatedLayoutParams;
+    private int mLastProvidedInsetsHash = 0;
 
     // Set of use-cases that require taskbar to be fullscreen - non-zero value implies that the
     // taskbar window is currently fullscreen.
@@ -715,6 +717,10 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
      * single window for taskbar and navbar.
      */
     public boolean isPhoneMode() {
+        // Never hide/disable taskbar in Desktop Mode when user turns off tablet "Enable taskbar".
+        if (Settings.Secure.getInt(getContentResolver(), "desktop_mode_enabled", 0) != 0) {
+            return false;
+        }
         if (mDeviceProfile.getDeviceProperties().getTaskbarConfiguration().isTaskbarPresent() &&
                 !isTaskbarEnabled()) {
             return true;
@@ -2399,6 +2405,9 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
         }
         boolean isStashed = mControllers.taskbarStashController.isStashed();
         if (isStashed != wasStashed) {
+            if (!isStashed) {
+                mControllers.taskbarStashController.markManualUnstash();
+            }
             VibratorWrapper.INSTANCE.get(this).vibrateForTaskbarUnstash();
         }
         mControllers.taskbarEduTooltipController.hide();
@@ -2593,14 +2602,35 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
         return !(mControllers.uiController instanceof LauncherTaskbarUIController);
     }
 
+    private int computeProvidedInsetsHash(WindowManager.LayoutParams lp) {
+        int hash = 17;
+        if (lp.providedInsets != null) {
+            for (InsetsFrameProvider provider : lp.providedInsets) {
+                hash = 31 * hash + (provider != null ? provider.hashCode() : 0);
+            }
+        }
+        if (lp.paramsForRotation != null) {
+            for (WindowManager.LayoutParams rotLp : lp.paramsForRotation) {
+                if (rotLp != null && rotLp.providedInsets != null) {
+                    for (InsetsFrameProvider provider : rotLp.providedInsets) {
+                        hash = 31 * hash + (provider != null ? provider.hashCode() : 0);
+                    }
+                }
+            }
+        }
+        return hash;
+    }
+
     void notifyUpdateLayoutParams() {
         if (mDragLayer.isAttachedToWindow()) {
             // Copy the current windowLayoutParams to mLastUpdatedLayoutParams and compare the diff.
-            // If there is no change, we will skip the call to updateViewLayout.
+            // Also hash providedInsets because copyFrom() copies array references shallowly.
             int changes = mLastUpdatedLayoutParams.copyFrom(mWindowLayoutParams);
-            if (changes == 0) {
+            int insetsHash = computeProvidedInsetsHash(mWindowLayoutParams);
+            if (changes == 0 && insetsHash == mLastProvidedInsetsHash) {
                 return;
             }
+            mLastProvidedInsetsHash = insetsHash;
             mWindowManager.updateViewLayout(mDragLayer.getRootView(), mWindowLayoutParams);
         }
     }

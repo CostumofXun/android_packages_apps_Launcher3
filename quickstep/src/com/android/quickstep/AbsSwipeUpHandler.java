@@ -61,6 +61,7 @@ import static com.android.quickstep.GestureState.STATE_RECENTS_ANIMATION_CANCELE
 import static com.android.quickstep.GestureState.STATE_RECENTS_ANIMATION_STARTED;
 import static com.android.quickstep.GestureState.STATE_RECENTS_SCROLLING_FINISHED;
 import static com.android.quickstep.GestureState.displaySupportsHomeGesture;
+import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_NAV_BAR_HIDDEN;
 import static com.android.quickstep.MultiStateCallback.DEBUG_STATES;
 import static com.android.quickstep.TaskViewUtils.extractTargetsAndStates;
 import static com.android.quickstep.util.ActiveGestureErrorDetector.GestureEvent.EXPECTING_TASK_APPEARED;
@@ -83,6 +84,7 @@ import android.graphics.PointF;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.os.IBinder;
+import android.os.SystemClock;
 import android.util.Log;
 import android.util.Pair;
 import android.util.TimeUtils;
@@ -289,6 +291,8 @@ public abstract class AbsSwipeUpHandler<
             getNextStateFlag("STATE_FINISH_WITH_NO_END");
     private static final int STATE_REJECT_HOME =
             getNextStateFlag("STATE_REJECT_HOME");
+    private static final long IMMERSIVE_HOME_CONFIRM_WINDOW_MS = 2000L;
+    private static long sLastHomeConfirmTimeMs = 0L;
 
     private static final int LAUNCHER_UI_STATES =
             STATE_LAUNCHER_PRESENT | STATE_LAUNCHER_DRAWN | STATE_LAUNCHER_STARTED;
@@ -1451,6 +1455,25 @@ public abstract class AbsSwipeUpHandler<
                 ActiveGestureProtoLogProxy.logCalculateEndTargetResultAndReason(
                         "LAST_TASK", reasonString);
                 return LAST_TASK;
+            }
+        }
+        // Require double swipe-up within 2s to go Home while in fullscreen/immersive apps or
+        // games (including immersive Desktop Mode) to prevent accidental exits.
+        if (endTarget == HOME && !isCancel
+                && (mDeviceState.getSysuiStateFlags() & SYSUI_STATE_NAV_BAR_HIDDEN) != 0) {
+            final long now = SystemClock.uptimeMillis();
+            if (now - sLastHomeConfirmTimeMs > IMMERSIVE_HOME_CONFIRM_WINDOW_MS) {
+                sLastHomeConfirmTimeMs = now;
+                MAIN_EXECUTOR.execute(() -> {
+                    final String lang = java.util.Locale.getDefault().getLanguage();
+                    final String msg = ("in".equals(lang) || "id".equals(lang))
+                            ? "Geser lagi dalam 2 detik untuk ke Beranda"
+                            : "Swipe again within 2s to go Home";
+                    Toast.makeText(mContext, msg, LENGTH_SHORT).show();
+                });
+                endTarget = LAST_TASK;
+            } else {
+                sLastHomeConfirmTimeMs = 0L;
             }
         }
         ActiveGestureProtoLogProxy.logCalculateEndTargetResultAndReason(

@@ -126,7 +126,9 @@ class TaskbarStashViaTouchController(val controllers: TaskbarControllers) : Touc
         val screenCoordinatesEv = MotionEvent.obtain(ev)
         screenCoordinatesEv.setLocation(ev.rawX, ev.rawY)
         if (ev.action == MotionEvent.ACTION_OUTSIDE) {
-            controllers.taskbarStashController.updateAndAnimateTransientTaskbar(true)
+            if (!controllers.taskbarStashController.isWithinManualUnstashGrace) {
+                controllers.taskbarStashController.updateAndAnimateTransientTaskbar(true)
+            }
         } else if (controllers.taskbarViewController.isEventOverAnyItem(screenCoordinatesEv)) {
             // TODO (b/411155437) remove this once BubbleDragController implements TouchController
             val bubbleBarDragInProgress =
@@ -146,7 +148,8 @@ class TaskbarStashViaTouchController(val controllers: TaskbarControllers) : Touc
                     bubbleControllers.bubbleBarViewController.isEventOverAnyItem(
                         screenCoordinatesEv
                     ))
-            if (!isDownOnBubbleBar && screenCoordinatesEv.y < gestureHeightYThreshold) {
+            if (!isDownOnBubbleBar && screenCoordinatesEv.y < gestureHeightYThreshold
+                && !controllers.taskbarStashController.isWithinManualUnstashGrace) {
                 controllers.taskbarStashController.updateAndAnimateTransientTaskbar(true)
             }
         }
