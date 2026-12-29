@@ -15,6 +15,7 @@
  */
 package com.android.launcher3.taskbar
 
+import android.app.WindowConfiguration.WINDOWING_MODE_FREEFORM
 import android.content.Context
 import android.os.UserHandle
 import android.util.Log
@@ -428,7 +429,22 @@ class TaskbarRecentAppsController(
                                 // CURRENTLY IGNORED: Preserve current behavior by returning empty
                                 // lists
                                 is SplitTask -> emptyList()
-                                is SingleTask -> emptyList()
+                                // Keep pinned/standalone freeform windows visible on the taskbar
+                                // even after they leave their Desk root for always-on-top pinning.
+                                is SingleTask -> {
+                                    if (
+                                        group.task.key.windowingMode == WINDOWING_MODE_FREEFORM &&
+                                            !desktopModeCompatPolicy.isTransparentOverlay(
+                                                group.task.key.isActivityStackTransparent,
+                                                group.task.key.numActivities,
+                                                group.task.key.windowingMode,
+                                            )
+                                    ) {
+                                        listOf(group)
+                                    } else {
+                                        emptyList()
+                                    }
+                                }
                                 else -> emptyList<GroupTask>()
                             }
                         }
