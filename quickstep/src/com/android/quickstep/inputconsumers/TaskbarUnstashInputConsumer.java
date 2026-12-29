@@ -191,7 +191,7 @@ public class TaskbarUnstashInputConsumer extends DelegateInputConsumer {
                                     && !mGestureState.isInExtendedSlopRegion()) {
                                 mHasPassedTaskbarNavThreshold = true;
                                 boolean wasStashed = mTaskbarApiProxy.isStashed();
-                                mTaskbarApiProxy.onSwipeToUnstashTaskbar(true);
+                                mTaskbarApiProxy.onSwipeToUnstashTaskbar(!wasStashed);
                                 if (wasStashed) {
                                     setActive(ev);
                                 }

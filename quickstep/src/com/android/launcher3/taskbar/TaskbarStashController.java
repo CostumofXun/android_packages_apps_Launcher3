@@ -789,13 +789,14 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
             }
             return;
         }
-        boolean changed = updateStateForFlag(FLAG_TASKBAR_OVERLAPPED, overlapped);
-        changed |= updateStateForFlag(FLAG_STASHED_IN_APP_AUTO, overlapped);
+        updateStateForFlag(FLAG_TASKBAR_OVERLAPPED, overlapped);
         if (!overlapped) {
             cancelTimeoutIfExists();
         }
-        if (changed) {
-            applyState();
+        if (mActivity.isTransientTaskbar()) {
+            updateAndAnimateTransientTaskbar(overlapped, SHOULD_BUBBLES_FOLLOW_DEFAULT_VALUE);
+        } else {
+            updateAndAnimatePinnedTaskbar(overlapped);
         }
     }
 
