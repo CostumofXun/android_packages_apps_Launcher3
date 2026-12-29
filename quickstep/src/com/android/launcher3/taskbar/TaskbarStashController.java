@@ -810,6 +810,10 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
         updateStateForFlag(FLAG_TASKBAR_OVERLAPPED, overlapped);
         if (!overlapped) {
             cancelTimeoutIfExists();
+        } else if (!hasAnyFlag(FLAG_STASHED_IN_APP_AUTO) && isWithinManualUnstashGrace()) {
+            // Respect a recent manual swipe-up reveal; auto-stash once the timeout expires.
+            tryStartTaskbarTimeout();
+            return;
         }
         if (mActivity.isTransientTaskbar()) {
             updateAndAnimateTransientTaskbar(overlapped, SHOULD_BUBBLES_FOLLOW_DEFAULT_VALUE);
@@ -1770,6 +1774,7 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
         appendFlag(sj, flags, FLAG_IGNORE_IN_APP, "FLAG_IGNORE_IN_APP");
         appendFlag(sj, flags, FLAG_IN_DESKTOP_MODE_ON_CD, "FLAG_IN_DESKTOP_MODE");
         appendFlag(sj, flags, FLAG_IN_SECONDARY_LAUNCHER_ON_CD, "FLAG_IN_SECONDARY_LAUNCHER_ON_CD");
+        appendFlag(sj, flags, FLAG_TASKBAR_OVERLAPPED, "FLAG_TASKBAR_OVERLAPPED");
         return sj.toString();
     }
 

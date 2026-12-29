@@ -140,6 +140,7 @@ public class TaskbarUnstashInputConsumer extends DelegateInputConsumer {
             checkVelocityForTaskbarBackground(ev);
         }
         if (mState != STATE_ACTIVE) {
+            boolean holdBackDelegateForUnstash = false;
             boolean isStashedTaskbarHovered = isMouseEvent(ev)
                     && isStashedTaskbarHovered((int) ev.getX(), (int) ev.getY());
             // Only show the transient task bar if the touch events are on the screen.
@@ -179,11 +180,23 @@ public class TaskbarUnstashInputConsumer extends DelegateInputConsumer {
                         mLastPos.set(ev.getX(pointerIndex), ev.getY(pointerIndex));
 
                         float dY = mLastPos.y - mDownPos.y;
+                        float dX = mLastPos.x - mDownPos.x;
 
                         if (mTaskbarApiProxy != null
                                 && mTaskbarApiProxy.shouldAllowTaskbarToAutoStash()) {
                             boolean passedTaskbarNavThreshold = dY < 0
                                     && Math.abs(dY) >= mTaskbarNavThreshold;
+
+                            if (!mIsTransientTaskbar
+                                    && !mHasPassedTaskbarNavThreshold
+                                    && mTaskbarApiProxy.isStashed()
+                                    && !mGestureState.isInExtendedSlopRegion()
+                                    && dY < 0
+                                    && Math.abs(dY) >= Math.abs(dX)) {
+                                // Keep OtherActivityInputConsumer (12px slop) from launching
+                                // Recents before a short upward unstash swipe hits 24dp (36px).
+                                holdBackDelegateForUnstash = true;
+                            }
 
                             // Consume short upward unstash swipe when taskbar is stashed so it
                             // reveals taskbar cleanly without leaking into Recents/Overview.
@@ -215,7 +228,7 @@ public class TaskbarUnstashInputConsumer extends DelegateInputConsumer {
                         break;
                 }
             }
-            if (!isStashedTaskbarHovered && mState != STATE_ACTIVE) {
+            if (!isStashedTaskbarHovered && mState != STATE_ACTIVE && !holdBackDelegateForUnstash) {
                 mDelegate.onMotionEvent(ev);
             }
         } else if (ev.getAction() == MotionEvent.ACTION_UP
