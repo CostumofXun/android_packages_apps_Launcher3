@@ -23,6 +23,7 @@ import android.annotation.IdRes
 import android.app.ActivityOptions
 import android.app.ActivityTaskManager.INVALID_TASK_ID
 import android.app.WindowConfiguration.WINDOWING_MODE_FULLSCREEN
+import android.app.WindowConfiguration.WINDOWING_MODE_UNDEFINED
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Canvas
@@ -30,6 +31,7 @@ import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.os.Bundle
+import android.provider.Settings
 import android.util.AttributeSet
 import android.util.FloatProperty
 import android.util.Log
@@ -1439,7 +1441,12 @@ constructor(
                 options.launchDisplayId = displayId
                 // On external displays the default windowing mode is not fullscreen. To make
                 // sure fullscreen apps remain fullscreen we set the windowing mode explicitly.
-                options.launchWindowingMode = WINDOWING_MODE_FULLSCREEN
+                // When Desktop Mode is explicitly pinned ON, leave it undefined so WM/Shell keeps
+                // standard apps in freeform while exempt overlays stay fullscreen.
+                val desktopModeEnabled =
+                    Settings.Secure.getInt(context.contentResolver, "desktop_mode_enabled", 0) == 1
+                options.launchWindowingMode =
+                    if (desktopModeEnabled) WINDOWING_MODE_UNDEFINED else WINDOWING_MODE_FULLSCREEN
             }
         if (
             ActivityManagerWrapper.getInstance()
