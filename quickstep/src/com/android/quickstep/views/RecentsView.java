@@ -2462,9 +2462,9 @@ public abstract class RecentsView<
             return;
         }
         try {
-            if (mUtils.isInDesktopFirstMode()) {
-                // Always attempt to return to desktop in desktop-first mode, and fallback to
-                // startHome if it cannot be performed.
+            if (mUtils.isInDesktopFirstMode() || mUtils.isDesktopModePinned()) {
+                // Always attempt to return to desktop in desktop-first or pinned Desktop Mode,
+                // and fallback to startHome if no desk TaskView exists.
                 RunnableList runnableList = returnToDesktop();
                 if (runnableList != null) {
                     if (onHomeAnimationComplete != null) {

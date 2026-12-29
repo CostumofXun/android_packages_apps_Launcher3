@@ -291,7 +291,7 @@ constructor(
         !isInDesktopFirstMode() || taskView !is DesktopTaskView || getDesktopTaskViewCount() > 1
 
     /** Returns true when user explicitly enabled persistent Desktop Mode. */
-    private fun isDesktopModePinned(): Boolean =
+    fun isDesktopModePinned(): Boolean =
         Settings.Secure.getInt(recentsView.context.contentResolver, "desktop_mode_enabled", 0) == 1
 
     /**
