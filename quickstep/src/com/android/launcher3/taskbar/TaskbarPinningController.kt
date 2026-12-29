@@ -76,7 +76,9 @@ class TaskbarPinningController(private val context: TaskbarActivityContext) :
                         }
                     statsLogManager.logger().log(logEvent)
                     launcherPrefs.put(TASKBAR_PINNING_IN_DESKTOP_MODE, shouldPinDesktopTaskbar)
-                    taskbarControllers.taskbarStashController.toggleTaskbarStash()
+                    taskbarControllers.taskbarStashController.onDesktopTaskbarPinningChanged(
+                        shouldPinDesktopTaskbar
+                    )
                     return
                 }
 
@@ -170,7 +172,7 @@ class TaskbarPinningController(private val context: TaskbarActivityContext) :
     @VisibleForTesting
     fun recreateTaskbarAndUpdatePinningValue() {
         if (
-            controllers.taskbarDesktopModeController.isInDesktopModeAndNotInOverview(
+            controllers.taskbarDesktopModeController.shouldShowDesktopTasksInTaskbar(
                 context.displayId
             )
         ) {

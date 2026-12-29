@@ -826,6 +826,21 @@ public class TaskbarStashController implements TaskbarControllers.LoggableTaskba
     }
 
     /**
+     * Immediately applies an explicit Desktop Mode "Always show taskbar" toggle
+     * ({@link LauncherPrefs#TASKBAR_PINNING_IN_DESKTOP_MODE}) without getting blocked by
+     * {@link #shouldAllowTaskbarToAutoStash()} or cross-affecting Android's TASKBAR_PINNING pref.
+     */
+    public void onDesktopTaskbarPinningChanged(boolean pinned) {
+        if (pinned) {
+            cancelTimeoutIfExists();
+            updateStateForFlag(FLAG_TASKBAR_OVERLAPPED, false);
+            updateAndAnimatePinnedTaskbar(false);
+        } else if (isDesktopIntellihideActive() && hasAnyFlag(FLAGS_IN_APP)) {
+            updateAndAnimatePinnedTaskbar(true);
+        }
+    }
+
+    /**
      * Handles stashing/un-stashing taskbar in desktop mode.
      */
     public void updateAndAnimatePinnedTaskbar(boolean isStashed) {

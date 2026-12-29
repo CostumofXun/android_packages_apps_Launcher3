@@ -326,7 +326,8 @@ public class TaskbarManagerImpl {
         cleanupTasks.addCloseable(getTaskbarUiThread(), mResources);
 
         LauncherPrefChangeListener prefChangeListener = key -> {
-            if (TASKBAR_PINNING_KEY.equals(key)) {
+            if (TASKBAR_PINNING_KEY.equals(key)
+                    && !desktopVisibilityController.isInDesktopMode(mPrimaryDisplayId)) {
                 getTaskbarUiThread().execute(this::recreateTaskbars);
             }
         };
