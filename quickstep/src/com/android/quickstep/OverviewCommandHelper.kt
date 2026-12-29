@@ -360,7 +360,11 @@ constructor(
         val runningTaskView = recentsView.runningTaskView
         return when {
             runningTaskView == null ->
-                recentsView.firstNonDesktopTaskView ?: recentsView.lastDesktopTaskView
+                if (recentsView.isPinnedDesktopOnDefaultDisplay()) {
+                    recentsView.lastDesktopTaskView ?: recentsView.firstNonDesktopTaskView
+                } else {
+                    recentsView.firstNonDesktopTaskView ?: recentsView.lastDesktopTaskView
+                }
             lastToggleTaskView != null && lastToggleTaskView != runningTaskView ->
                 lastToggleTaskView
             else -> recentsView.nextTaskView ?: recentsView.previousTaskView ?: runningTaskView

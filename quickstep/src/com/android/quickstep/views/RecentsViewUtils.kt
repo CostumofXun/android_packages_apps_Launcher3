@@ -26,6 +26,7 @@ import android.provider.Settings
 import android.util.FloatProperty
 import android.util.Log
 import android.util.Property
+import android.view.Display
 import android.view.KeyEvent
 import android.view.RemoteAnimationTarget
 import android.view.View
@@ -294,6 +295,10 @@ constructor(
     fun isDesktopModePinned(): Boolean =
         Settings.Secure.getInt(recentsView.context.contentResolver, "desktop_mode_enabled", 0) == 1
 
+    /** Returns true when persistent Desktop Mode is pinned ON on the default display. */
+    fun isPinnedDesktopOnDefaultDisplay(): Boolean =
+        displayId == Display.DEFAULT_DISPLAY && isDesktopModePinned()
+
     /**
      * Returns the [TaskView] that should be the current page during task binding, in the following
      * priorities:
@@ -305,7 +310,11 @@ constructor(
      * 5. null otherwise
      */
     fun getExpectedCurrentTask(runningTaskView: TaskView?): TaskView? =
-        if (isDesktopModePinned()) {
+        if (isPinnedDesktopOnDefaultDisplay()) {
+            getLastDesktopTaskView()
+                ?: (runningTaskView as? DesktopTaskView)
+                ?: runningTaskView
+        } else if (isDesktopModePinned()) {
             getLastDesktopTaskView()
                 ?: runningTaskView
                 ?: getFirstNonDesktopTaskView()

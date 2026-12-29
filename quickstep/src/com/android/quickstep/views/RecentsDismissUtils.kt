@@ -34,6 +34,7 @@ import com.android.launcher3.concurrent.annotations.LightweightBackground
 import com.android.launcher3.concurrent.annotations.LightweightBackgroundPriority
 import com.android.launcher3.logging.StatsLogManager.LauncherEvent
 import com.android.launcher3.util.DynamicResource
+import com.android.launcher3.util.Executors.UI_HELPER_EXECUTOR
 import com.android.launcher3.util.MSDLPlayerWrapper
 import com.android.launcher3.views.ActivityContext
 import com.android.quickstep.SystemUiProxy
@@ -342,21 +343,46 @@ constructor(
             .playTogether(allDismissSprings)
             .addEndListener {
                 with(recentsView) {
-                    // Remove desktops first, since desks can be empty (so they have no recent
-                    // tasks), and closing all tasks on a desk doesn't always necessarily mean that
-                    // the desk will be removed. So, there are no guarantees that the below call to
-                    // `ActivityManagerWrapper::removeAllRecentTasks()` will be enough.
-                    systemUiProxy.removeAllDesks(DesktopModeTransitionSource.RECENTS)
-
-                    // Remove all the task views now
-                    finishRecentsAnimation(/* toHome */ true, /* shouldPip */ false) {
-                        uiHelperExecutor.execute { activityManagerWrapper.removeAllRecentTasks() }
-                        removeAllTaskViews()
-                        if (!mUtils.isInDesktopFirstMode()) {
+                    if (isPinnedDesktopOnDefaultDisplay()) {
+                        val standaloneFreeformTaskIds =
+                            mUtils.taskViews
+                                .filterNot { it is DesktopTaskView }
+                                .flatMap { it.taskIds.toList() }
+                        // Finish Recents first, then clear pinned-desk tasks (plus any visible
+                        // standalone freeform windows) and immediately reactivate Desktop Home on
+                        // the same FIFO UI_HELPER_EXECUTOR queue without wiping hidden non-Desktop
+                        // tasks or leaving QuickstepLauncher Home exposed.
+                        finishRecentsAnimation(/* toHome */ true, /* shouldPip */ false) {
+                            removeAllTaskViews()
+                            UI_HELPER_EXECUTOR.execute {
+                                systemUiProxy.removeAllDesks(DesktopModeTransitionSource.RECENTS)
+                                standaloneFreeformTaskIds.forEach { taskId ->
+                                    activityManagerWrapper.removeTask(taskId)
+                                }
+                            }
                             startHome()
+                            onDismissAnimationEnds()
+                            InteractionJankMonitorWrapper.end(Cuj.CUJ_LAUNCHER_OVERVIEW_CLEAR_ALL)
                         }
-                        onDismissAnimationEnds()
-                        InteractionJankMonitorWrapper.end(Cuj.CUJ_LAUNCHER_OVERVIEW_CLEAR_ALL)
+                    } else {
+                        // Remove desktops first, since desks can be empty (so they have no recent
+                        // tasks), and closing all tasks on a desk doesn't always necessarily mean
+                        // that the desk will be removed. So, there are no guarantees that the below
+                        // call to `ActivityManagerWrapper::removeAllRecentTasks()` will be enough.
+                        systemUiProxy.removeAllDesks(DesktopModeTransitionSource.RECENTS)
+
+                        // Remove all the task views now
+                        finishRecentsAnimation(/* toHome */ true, /* shouldPip */ false) {
+                            uiHelperExecutor.execute {
+                                activityManagerWrapper.removeAllRecentTasks()
+                            }
+                            removeAllTaskViews()
+                            if (!mUtils.isInDesktopFirstMode()) {
+                                startHome()
+                            }
+                            onDismissAnimationEnds()
+                            InteractionJankMonitorWrapper.end(Cuj.CUJ_LAUNCHER_OVERVIEW_CLEAR_ALL)
+                        }
                     }
                 }
             }
@@ -1157,7 +1183,7 @@ constructor(
                     if (isDismissingHomeTask) {
                         updateEmptyMessage()
                     } else {
-                        if (!mUtils.isInDesktopFirstMode()) {
+                        if (!mUtils.isInDesktopFirstMode() || isPinnedDesktopOnDefaultDisplay()) {
                             startHome()
                         }
                     }

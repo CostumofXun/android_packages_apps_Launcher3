@@ -17,6 +17,7 @@
 package com.android.quickstep.views;
 
 import static android.app.ActivityTaskManager.INVALID_TASK_ID;
+import static android.app.WindowConfiguration.WINDOWING_MODE_FREEFORM;
 import static android.app.WindowConfiguration.WINDOWING_MODE_FULLSCREEN;
 import static android.os.Trace.traceBegin;
 import static android.os.Trace.traceEnd;
@@ -1821,6 +1822,21 @@ public abstract class RecentsView<
             mLoadPlanEverApplied = true;
             mPageScrolls = null;
         }
+        if (taskGroups != null && isPinnedDesktopOnDefaultDisplay()) {
+            // Isolate Overview to Desktop tasks (and standalone freeform windows) while Desktop
+            // Mode is pinned ON, so fullscreen/split Android tasks cannot be opened from Overview
+            // and drop the user out of Desktop Mode.
+            List<GroupTask> desktopOnlyGroups = new java.util.ArrayList<>(taskGroups.size());
+            for (GroupTask groupTask : taskGroups) {
+                if (groupTask.taskViewType == TaskViewType.DESKTOP
+                        || (groupTask instanceof SingleTask singleTask
+                                && singleTask.getTask().key.windowingMode
+                                        == WINDOWING_MODE_FREEFORM)) {
+                    desktopOnlyGroups.add(groupTask);
+                }
+            }
+            taskGroups = desktopOnlyGroups;
+        }
         if (taskGroups == null || taskGroups.isEmpty()) {
             removeAllTaskViews();
             onTaskStackUpdated();
@@ -2454,6 +2470,11 @@ public abstract class RecentsView<
         startHome(mContainer.isStarted(), onHomeAnimationComplete);
     }
 
+    /** Returns true when persistent Desktop Mode is pinned ON on the default display. */
+    public boolean isPinnedDesktopOnDefaultDisplay() {
+        return mUtils.isPinnedDesktopOnDefaultDisplay();
+    }
+
     public void startHome(boolean animated, @Nullable Runnable onHomeAnimationComplete) {
         if (!canStartHomeSafely()) {
             if (onHomeAnimationComplete != null) {
@@ -2462,9 +2483,7 @@ public abstract class RecentsView<
             return;
         }
         try {
-            final boolean isPinnedDesktopOnDefaultDisplay =
-                    mContainer.getDisplayId() == android.view.Display.DEFAULT_DISPLAY
-                            && mUtils.isDesktopModePinned();
+            final boolean isPinnedDesktopOnDefaultDisplay = isPinnedDesktopOnDefaultDisplay();
             if (mUtils.isInDesktopFirstMode() || isPinnedDesktopOnDefaultDisplay) {
                 // Always attempt to return to desktop in desktop-first or pinned Desktop Mode,
                 // and fallback to startHome only when not pinned on the default display.
@@ -2818,6 +2837,18 @@ public abstract class RecentsView<
      * cannot find a [runningTaskView].
      */
     protected boolean shouldAvoidAddingStubTaskView(GroupedTaskInfo groupedTaskInfo) {
+        if (isPinnedDesktopOnDefaultDisplay()
+                && !groupedTaskInfo.isBaseType(GroupedTaskInfo.TYPE_DESK)) {
+            android.app.TaskInfo taskInfo1 = groupedTaskInfo.getTaskInfo1();
+            if (taskInfo1 == null) {
+                taskInfo1 = groupedTaskInfo.getBaseGroupedTask().getTaskInfo1();
+            }
+            if (taskInfo1 == null
+                    || taskInfo1.configuration.windowConfiguration.getWindowingMode()
+                            != WINDOWING_MODE_FREEFORM) {
+                return true;
+            }
+        }
         return false;
     }
 
