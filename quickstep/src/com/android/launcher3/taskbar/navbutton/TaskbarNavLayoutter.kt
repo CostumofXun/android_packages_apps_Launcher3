@@ -76,7 +76,7 @@ class TaskbarNavLayoutter(
     ) {
         clearContextualContainers()
 
-        setupNavButtonContainer(context, isA11yButtonPersistent)
+        setupNavButtonContainer(context, isA11yButtonPersistent, isMoreOptionsVisible)
         distributeNavButtonSpacing()
 
         setupStartContextualButtons(context)
@@ -91,8 +91,10 @@ class TaskbarNavLayoutter(
     private fun setupNavButtonContainer(
         context: TaskbarActivityContext,
         isA11yButtonPersistent: Boolean,
+        isMoreOptionsVisible: Boolean,
     ) {
-        val navMarginEnd = calculateNavMarginEnd(context, isA11yButtonPersistent)
+        val navMarginEnd =
+            calculateNavMarginEnd(context, isA11yButtonPersistent, isMoreOptionsVisible)
 
         val navButtonParams =
             FrameLayout.LayoutParams(
@@ -104,18 +106,17 @@ class TaskbarNavLayoutter(
                     marginEnd = navMarginEnd
                 }
 
-        // Ensure order of buttons is correct
-        addThreeButtons()
-
         navButtonContainer.orientation = LinearLayout.HORIZONTAL
         navButtonContainer.layoutParams = navButtonParams
 
+        // Ensure order of buttons is correct
         addThreeButtons()
     }
 
     private fun calculateNavMarginEnd(
         context: TaskbarActivityContext,
         isA11yButtonPersistent: Boolean,
+        isMoreOptionsVisible: Boolean,
     ): Int {
         var marginEnd =
             resources.getDimension(context.deviceProfile.inv.inlineNavButtonsEndSpacing).toInt()
@@ -125,8 +126,28 @@ class TaskbarNavLayoutter(
             marginEnd = bottomRect.width()
         }
 
-        if (isA11yButtonPersistent && marginEnd < endContextualContainer.width) {
-            marginEnd += resources.getDimensionPixelSize(R.dimen.taskbar_hotseat_nav_spacing) / 2
+        if (isA11yButtonPersistent) {
+            val navButtonSize = resources.getDimensionPixelSize(R.dimen.taskbar_nav_buttons_size)
+            val expectedContextualWidth =
+                if (isMoreOptionsVisible) {
+                    2 * navButtonSize +
+                        resources.getDimensionPixelSize(R.dimen.taskbar_button_space_inbetween_a11y) +
+                        2 *
+                            resources.getDimensionPixelSize(
+                                R.dimen.taskbar_a11y_more_options_pill_horizontal_margin
+                            ) +
+                        resources.getDimensionPixelSize(
+                            R.dimen.taskbar_contextual_group_padding_start
+                        ) +
+                        resources.getDimensionPixelSize(
+                            R.dimen.taskbar_contextual_group_padding_end
+                        )
+                } else {
+                    navButtonSize
+                }
+            val contextualWidth = maxOf(endContextualContainer.width, expectedContextualWidth)
+            val extraGap = resources.getDimensionPixelSize(R.dimen.taskbar_hotseat_nav_spacing) / 2
+            marginEnd = maxOf(marginEnd, contextualWidth + extraGap)
         }
 
         return marginEnd

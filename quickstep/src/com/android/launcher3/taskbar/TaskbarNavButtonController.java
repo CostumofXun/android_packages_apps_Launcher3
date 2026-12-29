@@ -35,6 +35,8 @@ import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCH
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_TASKBAR_OVERVIEW_BUTTON_TAP;
 import static com.android.systemui.shared.system.ActivityManagerWrapper.CLOSE_SYSTEM_WINDOWS_REASON_HOME_KEY;
 import static com.android.systemui.shared.system.ActivityManagerWrapper.CLOSE_SYSTEM_WINDOWS_REASON_RECENTS;
+import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_BACK_DISMISS_IME;
+import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_NAV_BAR_HIDDEN;
 import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_SCREEN_PINNING;
 
 import android.app.contextualsearch.ContextualSearchConfig;
@@ -49,6 +51,7 @@ import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.SoundEffectConstants;
 import android.view.View;
+import android.widget.Toast;
 
 import androidx.annotation.IntDef;
 import androidx.annotation.Nullable;
@@ -56,6 +59,7 @@ import androidx.annotation.StringRes;
 import androidx.annotation.VisibleForTesting;
 
 import com.android.internal.accessibility.common.ShortcutConstants.UserShortcutType;
+import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.R;
 import com.android.launcher3.logging.StatsLogManager;
 import com.android.launcher3.testing.TestLogging;
@@ -70,6 +74,7 @@ import com.android.systemui.shared.system.QuickStepContract.SystemUiStateFlags;
 import java.io.PrintWriter;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
+import java.util.Locale;
 
 /**
  * Controller for 3 button mode in the taskbar.
@@ -81,11 +86,15 @@ public class TaskbarNavButtonController implements TaskbarControllers.LoggableTa
     /** Allow some time in between the long press for back and recents. */
     static final int SCREEN_PIN_LONG_PRESS_THRESHOLD = 200;
     static final int SCREEN_PIN_LONG_PRESS_RESET = SCREEN_PIN_LONG_PRESS_THRESHOLD + 100;
+    private static final long IMMERSIVE_BACK_CONFIRM_WINDOW_MS = 2000L;
     private static final String TAG = "TaskbarNavButtonController";
 
     private final Rect mTempRect = new Rect();
     private long mLastScreenPinLongPress;
     private boolean mScreenPinned;
+    private @SystemUiStateFlags long mSysuiStateFlags;
+    private long mLastBackConfirmTimeMs;
+    private boolean mSuppressNextBackUp;
     private int mLastSentBackAction = ACTION_UP;
 
     @Override
@@ -168,12 +177,19 @@ public class TaskbarNavButtonController implements TaskbarControllers.LoggableTa
                 logEvent(LAUNCHER_TASKBAR_HOME_BUTTON_TAP);
                 mSystemUiProxy.updateContextualEduStats(/* isTrackpadGesture= */ false,
                         GestureType.HOME);
+                if (mControllers != null) {
+                    AbstractFloatingView.closeAllOpenViews(mControllers.taskbarActivityContext);
+                    mControllers.uiController.onNavigateHome();
+                }
                 mSystemUiProxy.onKeyEvent(KeyEvent.KEYCODE_HOME, mDisplayId);
                 break;
             case BUTTON_RECENTS:
                 logEvent(LAUNCHER_TASKBAR_OVERVIEW_BUTTON_TAP);
                 mSystemUiProxy.updateContextualEduStats(/* isTrackpadGesture= */ false,
                         GestureType.OVERVIEW);
+                if (mControllers != null) {
+                    AbstractFloatingView.closeAllOpenViews(mControllers.taskbarActivityContext);
+                }
                 navigateToOverview();
                 break;
             case BUTTON_IME_SWITCH:
@@ -347,6 +363,7 @@ public class TaskbarNavButtonController implements TaskbarControllers.LoggableTa
     }
 
     public void updateSysuiFlags(@SystemUiStateFlags long sysuiFlags) {
+        mSysuiStateFlags = sysuiFlags;
         mScreenPinned = (sysuiFlags & SYSUI_STATE_SCREEN_PINNING) != 0;
     }
 
@@ -400,7 +417,52 @@ public class TaskbarNavButtonController implements TaskbarControllers.LoggableTa
         executeBack(keyEvent);
     }
 
+    private boolean hasOpenTaskbarOverlay() {
+        return mControllers != null
+                && AbstractFloatingView.hasOpenView(
+                        mControllers.taskbarActivityContext, AbstractFloatingView.TYPE_ALL);
+    }
+
+    private void showImmersiveBackToast() {
+        if (mControllers == null) {
+            return;
+        }
+        final String lang = Locale.getDefault().getLanguage();
+        final String msg = ("in".equals(lang) || "id".equals(lang))
+                ? "Tekan kembali lagi dalam 2 detik untuk kembali"
+                : "Press back again within 2s to go back";
+        mHandler.post(() -> Toast.makeText(
+                mControllers.taskbarActivityContext, msg, Toast.LENGTH_SHORT).show());
+    }
+
     private void executeBack(@Nullable KeyEvent keyEvent) {
+        // Require double back-press within 2s while in fullscreen/immersive apps or games
+        // (including immersive Desktop Mode), matching EdgeBackGestureHandler. Skip when
+        // dismissing IME, screen-pinned, or closing an open taskbar overlay (e.g. All Apps).
+        final boolean isImmersive = !mScreenPinned
+                && (mSysuiStateFlags & SYSUI_STATE_NAV_BAR_HIDDEN) != 0
+                && (mSysuiStateFlags & SYSUI_STATE_BACK_DISMISS_IME) == 0
+                && !hasOpenTaskbarOverlay();
+        if (keyEvent != null && keyEvent.getAction() == ACTION_UP && mSuppressNextBackUp) {
+            mSuppressNextBackUp = false;
+            mLastSentBackAction = ACTION_UP;
+            return;
+        }
+        if (keyEvent != null && keyEvent.isCanceled()) {
+            mSuppressNextBackUp = false;
+        } else if (isImmersive && (keyEvent == null || keyEvent.getAction() == ACTION_DOWN)) {
+            final long now = SystemClock.uptimeMillis();
+            if (now - mLastBackConfirmTimeMs > IMMERSIVE_BACK_CONFIRM_WINDOW_MS) {
+                mLastBackConfirmTimeMs = now;
+                if (keyEvent != null) {
+                    mSuppressNextBackUp = true;
+                    mLastSentBackAction = ACTION_DOWN;
+                }
+                showImmersiveBackToast();
+                return;
+            }
+            mLastBackConfirmTimeMs = 0L;
+        }
         if (keyEvent == null || (keyEvent.getAction() == ACTION_UP && !keyEvent.isCanceled())) {
             logEvent(LAUNCHER_TASKBAR_BACK_BUTTON_TAP);
             mSystemUiProxy.updateContextualEduStats(/* isTrackpadGesture= */ false,

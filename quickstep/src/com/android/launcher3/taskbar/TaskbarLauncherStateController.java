@@ -899,7 +899,8 @@ public class TaskbarLauncherStateController {
 
     private static boolean shouldShowTaskbar(TaskbarActivityContext activityContext,
             boolean isInLauncher, boolean isInOverview) {
-        if (activityContext.showDesktopTaskbarForFreeformDisplay()) {
+        if (activityContext.showDesktopTaskbarForFreeformDisplay()
+                || activityContext.isInDesktopMode()) {
             return true;
         }
 
@@ -1003,7 +1004,8 @@ public class TaskbarLauncherStateController {
      * This refers to the intended state - a transition to this state might be in progress.
      */
     public boolean isTaskbarAlignedWithHotseat() {
-        if (mControllers.taskbarActivityContext.showDesktopTaskbarForFreeformDisplay()) {
+        if (mControllers.taskbarActivityContext.showDesktopTaskbarForFreeformDisplay()
+                || mControllers.taskbarActivityContext.isInDesktopMode()) {
             return false;
         }
 
