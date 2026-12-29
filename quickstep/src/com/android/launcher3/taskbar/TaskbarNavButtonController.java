@@ -181,6 +181,21 @@ public class TaskbarNavButtonController implements TaskbarControllers.LoggableTa
                 if (mControllers != null) {
                     AbstractFloatingView.closeAllOpenViews(mControllers.taskbarActivityContext);
                     mControllers.uiController.onNavigateHome();
+                    if (mDisplayId == android.view.Display.DEFAULT_DISPLAY
+                            && mControllers.taskbarStashController.isInOverview()
+                            && android.provider.Settings.Secure.getInt(
+                                    mControllers.taskbarActivityContext.getContentResolver(),
+                                    "desktop_mode_enabled", 0) == 1) {
+                        // In Recents -> Home combo while Desktop Mode is pinned ON, return to
+                        // Freeform Desktop Home instead of sending KEYCODE_HOME to Launcher3.
+                        mSystemUiProxy.showDesktopApps(
+                                mDisplayId,
+                                /* transition= */ null,
+                                /* taskIdToReorderToFront= */ null,
+                                com.android.wm.shell.shared.desktopmode
+                                        .DesktopModeTransitionSource.TASKBAR);
+                        break;
+                    }
                 }
                 mSystemUiProxy.onKeyEvent(KeyEvent.KEYCODE_HOME, mDisplayId);
                 break;

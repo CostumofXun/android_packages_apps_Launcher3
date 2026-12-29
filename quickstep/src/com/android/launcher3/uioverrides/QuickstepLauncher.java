@@ -949,6 +949,17 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
                 overviewCommandHelper.clearPendingCommands();
             }
         }
+        if (intent != null
+                && intent.hasCategory(Intent.CATEGORY_HOME)
+                && getDisplayId() == DEFAULT_DISPLAY
+                && !intentHasGestureNavContract
+                && android.provider.Settings.Secure.getInt(
+                        getContentResolver(), "desktop_mode_enabled", 0) == 1) {
+            // Keep pinned Desktop Mode on Freeform Desktop Home if HOME arrives while Launcher3
+            // is already foregrounded (e.g. Recents + Home combo).
+            ((RecentsView) getOverviewPanel()).startHome();
+            return;
+        }
         if (!intentHasGestureNavContract) {
             BaseContainerInterface<?, ?> defaultDisplayContainerInterface =
                     OverviewComponentObserver.INSTANCE.get(this).getContainerInterface(
