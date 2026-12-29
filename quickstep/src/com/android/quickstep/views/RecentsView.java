@@ -2462,13 +2462,38 @@ public abstract class RecentsView<
             return;
         }
         try {
-            if (mUtils.isInDesktopFirstMode() || mUtils.isDesktopModePinned()) {
+            final boolean isPinnedDesktopOnDefaultDisplay =
+                    mContainer.getDisplayId() == android.view.Display.DEFAULT_DISPLAY
+                            && mUtils.isDesktopModePinned();
+            if (mUtils.isInDesktopFirstMode() || isPinnedDesktopOnDefaultDisplay) {
                 // Always attempt to return to desktop in desktop-first or pinned Desktop Mode,
-                // and fallback to startHome if no desk TaskView exists.
+                // and fallback to startHome only when not pinned on the default display.
                 RunnableList runnableList = returnToDesktop();
                 if (runnableList != null) {
                     if (onHomeAnimationComplete != null) {
                         runnableList.add(onHomeAnimationComplete);
+                    }
+                    return;
+                }
+                if (isPinnedDesktopOnDefaultDisplay) {
+                    // Never fall through to Android Home while Desktop Mode is pinned ON:
+                    // ask Shell to bring the active/default desk + desktop wallpaper forward.
+                    DesktopRecentsTransitionController desktopController =
+                            getDesktopRecentsController();
+                    if (desktopController != null) {
+                        desktopController.showDesktopAppsFromRecents(
+                                mContainer.getDisplayId(), onHomeAnimationComplete);
+                    } else {
+                        UI_HELPER_EXECUTOR.execute(() -> {
+                            mSystemUiProxy.showDesktopApps(
+                                    mContainer.getDisplayId(),
+                                    /* transition= */ null,
+                                    /* taskIdToReorderToFront= */ null,
+                                    DesktopModeTransitionSource.RECENTS);
+                            if (onHomeAnimationComplete != null) {
+                                post(onHomeAnimationComplete);
+                            }
+                        });
                     }
                     return;
                 }

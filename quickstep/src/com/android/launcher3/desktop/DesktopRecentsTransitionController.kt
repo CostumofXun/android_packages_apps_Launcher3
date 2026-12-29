@@ -20,6 +20,7 @@ import android.os.IBinder
 import android.os.RemoteException
 import android.util.Log
 import android.view.SurfaceControl
+import android.view.WindowManager.TRANSIT_OPEN
 import android.view.WindowManager.TRANSIT_TO_FRONT
 import android.window.IRemoteTransitionFinishedCallback
 import android.window.RemoteTransition
@@ -28,6 +29,7 @@ import android.window.TransitionInfo
 import com.android.launcher3.statehandlers.DepthController
 import com.android.launcher3.statemanager.StateManager
 import com.android.launcher3.util.Executors.MAIN_EXECUTOR
+import com.android.launcher3.util.Executors.UI_HELPER_EXECUTOR
 import com.android.quickstep.SystemUiProxy
 import com.android.quickstep.TaskViewUtils
 import com.android.quickstep.views.DesktopTaskView
@@ -81,6 +83,65 @@ class DesktopRecentsTransitionController(
             taskIdToReorderToFront,
             DesktopModeTransitionSource.RECENTS,
         )
+    }
+
+    /**
+     * Brings the active (or default) desk + desktop wallpaper forward when returning from Overview
+     * while Desktop Mode is pinned ON and no [DesktopTaskView] is currently bound in RecentsView.
+     */
+    fun showDesktopAppsFromRecents(displayId: Int, callback: Runnable? = null) {
+        val transition =
+            RemoteTransition(
+                object : RemoteTransitionStub() {
+                    override fun onTransitionConsumed(transition: IBinder?, aborted: Boolean) {
+                        MAIN_EXECUTOR.execute {
+                            stateManager.moveToRestState()
+                            callback?.run()
+                        }
+                    }
+
+                    override fun startAnimation(
+                        token: IBinder,
+                        info: TransitionInfo,
+                        t: SurfaceControl.Transaction,
+                        finishCallback: IRemoteTransitionFinishedCallback,
+                    ) {
+                        MAIN_EXECUTOR.execute {
+                            info.changes.forEach { change ->
+                                if (
+                                    change.mode == TRANSIT_OPEN || change.mode == TRANSIT_TO_FRONT
+                                ) {
+                                    t.show(change.leash)
+                                }
+                            }
+                            t.apply()
+                            try {
+                                finishCallback.onTransitionFinished(null /* wct */, null /* sct */)
+                            } catch (e: RemoteException) {
+                                Log.e(
+                                    TAG,
+                                    "Failed to finish showDesktopAppsFromRecents transition",
+                                    e,
+                                )
+                            }
+                            stateManager.moveToRestState()
+                            callback?.run()
+                        }
+                    }
+                },
+                appThread,
+                "RecentsToDesktopHome",
+            )
+        // Post on UI_HELPER_EXECUTOR (same FIFO executor as removeGroupTaskInternal) so any
+        // queued removeDesk() clears tasks on Shell strictly before we activate Desktop Home.
+        UI_HELPER_EXECUTOR.execute {
+            systemUiProxy.showDesktopApps(
+                displayId,
+                transition,
+                /* taskIdToReorderToFront= */ null,
+                DesktopModeTransitionSource.RECENTS,
+            )
+        }
     }
 
     /** Launch desktop tasks from recents view */
