@@ -35,7 +35,6 @@ import com.android.launcher3.Utilities;
 import com.android.launcher3.display.DisplayController;
 import com.android.launcher3.logging.InstanceIdSequence;
 import com.android.launcher3.logging.StatsLogManager;
-import com.android.launcher3.statehandlers.DesktopVisibilityController;
 import com.android.quickstep.DeviceConfigWrapper;
 import com.android.quickstep.GestureState;
 import com.android.quickstep.InputConsumer;
@@ -63,10 +62,7 @@ public class NavHandleLongPressInputConsumer extends DelegateInputConsumer {
             "input consumer switched";
     // Minimum time between touch down and abandon to log.
     @VisibleForTesting static final long MIN_TIME_TO_LOG_ABANDON_MS = 200;
-    // Anti ghost-touch floor ported from LineageOS 22.2 Build #13.
-    static final int MIN_CTS_LONG_PRESS_TIMEOUT_MS = 650;
 
-    private final Context mContext;
     private NavHandleLongPressHandler mNavHandleLongPressHandler;
     private final float mNavHandleWidth;
     private final float mScreenWidth;
@@ -95,20 +91,16 @@ public class NavHandleLongPressInputConsumer extends DelegateInputConsumer {
             NavHandle navHandle,
             GestureState gestureState) {
         super(gestureState.getDisplayId(), delegate, inputMonitor);
-        mContext = context.getApplicationContext();
         mScreenWidth = DisplayController.INSTANCE.get(context).getInfo().currentSize.x;
-        // Disable instant deep-press bypass to avoid accidental CTS triggers during games/taps.
-        mDeepPressEnabled = false;
+        mDeepPressEnabled = DeviceConfigWrapper.get().getEnableLpnhDeepPress();
         ContextualSearchStateManager contextualSearchStateManager =
                 ContextualSearchStateManager.INSTANCE.get(context);
-        int baseTimeout;
         if (contextualSearchStateManager.getLPNHDurationMillis().isPresent()) {
-            baseTimeout =
+            mLongPressTimeout =
                     contextualSearchStateManager.getLPNHDurationMillis().get().intValue();
         } else {
-            baseTimeout = ViewConfiguration.getLongPressTimeout();
+            mLongPressTimeout = ViewConfiguration.getLongPressTimeout();
         }
-        mLongPressTimeout = Math.max(MIN_CTS_LONG_PRESS_TIMEOUT_MS, baseTimeout);
         float twoStageDurationMultiplier =
                 (DeviceConfigWrapper.get().getTwoStageDurationPercentage() / 100f);
         mOuterLongPressTimeout = (int) (mLongPressTimeout * twoStageDurationMultiplier);
@@ -190,7 +182,7 @@ public class NavHandleLongPressInputConsumer extends DelegateInputConsumer {
                 mTouchSlopSquared = mTouchSlopSquaredOriginal;
                 mGestureState.setIsInExtendedSlopRegion(false);
                 mDeepPressLogged = false;
-                if (isInNavBarHorizontalArea(ev.getRawX()) && !shouldBlockContextualSearch()) {
+                if (isInNavBarHorizontalArea(ev.getRawX())) {
                     if (mNavHandle != null) {
                         mNavHandleLongPressHandler.onTouchStarted(mNavHandle);
                     }
@@ -262,7 +254,7 @@ public class NavHandleLongPressInputConsumer extends DelegateInputConsumer {
         if (DEBUG_NAV_HANDLE) {
             Log.d(TAG, "triggerLongPress");
         }
-        if (shouldBlockContextualSearch()) {
+        if (mNavHandle == null) {
             return;
         }
         String runningPackage = mTopTaskTracker.getCachedTopTask(
@@ -307,20 +299,6 @@ public class NavHandleLongPressInputConsumer extends DelegateInputConsumer {
         if (mNavHandle != null) {
             mNavHandleLongPressHandler.onTouchFinished(mNavHandle, reason);
         }
-    }
-
-    private boolean shouldBlockContextualSearch() {
-        if (mGestureState.isTaskbarAllAppsOpen()) {
-            return true;
-        }
-        if (mNavHandle == null || !mNavHandle.canNavHandleBeLongPressed()) {
-            return true;
-        }
-        if (DesktopVisibilityController.INSTANCE.get(mContext).isInDesktopMode(getDisplayId())
-                && !mNavHandle.isNavHandleStashedTaskbar()) {
-            return true;
-        }
-        return false;
     }
 
     private boolean isInNavBarHorizontalArea(float x) {

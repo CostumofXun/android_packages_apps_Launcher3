@@ -189,9 +189,6 @@ public class NavHandleLongPressHandler {
                 } else {
                     longPressTimeout = ViewConfiguration.getLongPressTimeout();
                 }
-                longPressTimeout = Math.max(
-                        NavHandleLongPressInputConsumer.MIN_CTS_LONG_PRESS_TIMEOUT_MS,
-                        longPressTimeout);
                 navHandle.animateNavBarLongPress(
                         /*isTouchDown*/ true, /*shrink*/ false, /*durationMs*/ longPressTimeout);
             }
